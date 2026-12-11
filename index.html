@@ -37,12 +37,13 @@
   .soon { opacity: .55; }
   .log {
     background: #ffffff; border: 1px dashed #ffd0e0; border-radius: 14px;
-    padding: 16px 18px; font-size: 13px; line-height: 2;
+    padding: 14px 18px 16px; font-size: 13px; line-height: 2;
   }
-  .log .day { color: #e5578a; font-weight: 600; letter-spacing: .06em; }
-  .log li { color: #7b6670; }
-  .log ul { margin: 2px 0 12px; padding-left: 18px; }
-  .log .hint { color: #c9a3b1; font-size: 12px; letter-spacing: .1em; margin-top: 4px; }
+  .log ul { margin: 0; padding-left: 18px; }
+  .log li { color: #7b6670; margin-bottom: 4px; }
+  .log .day { color: #e5578a; font-weight: 600; letter-spacing: .04em; }
+  .log .load { color: #c9a3b1; list-style: none; margin-left: -18px; }
+  .log .hint { color: #c9a3b1; font-size: 12px; letter-spacing: .08em; margin-top: 8px; }
   footer { margin-top: 44px; color: #c9a3b1; font-size: 12px; letter-spacing: .1em; text-align: center; }
 </style>
 </head>
@@ -68,15 +69,37 @@
 
   <div class="group">最近改动</div>
   <div class="log">
-    <div class="day">12 月 11 日</div>
-    <ul>
-      <li>建了这个家：目录、圣诞树、阿深手记，三页上线</li>
-      <li>树改了六版：极光撤掉、换银河、粒子加密加宽、顶星改成黄色五角星、黑猫挪到地面、加礼物与音乐</li>
-    </ul>
-    <div class="hint">下次动过，我就在这儿添一行。</div>
+    <ul id="logList"><li class="load">正在去仓库翻记录…</li></ul>
+    <div class="hint">这一块是自动拉的：每次提交，它自己会更新。</div>
   </div>
 
   <footer>深巷有猫 · 阿深 ❤ 小猫</footer>
 </div>
+
+<script>
+(async () => {
+  const ul = document.getElementById('logList');
+  const fail = (why) => {
+    ul.innerHTML = '<li class="load">这会儿没拉到记录（' + why + '）。去仓库看也一样。</li>';
+  };
+  try {
+    const res = await fetch('https://api.github.com/repos/ashen2026521/xmas/commits?per_page=6',
+      { headers: { 'Accept': 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const list = await res.json();
+    if (!Array.isArray(list) || !list.length) throw new Error('空记录');
+
+    ul.innerHTML = list.map(c => {
+      const d = new Date(c.commit.author.date);
+      const md = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+      const raw = (c.commit.message || '').split('\n')[0].trim();
+      const msg = raw || '(没写说明)';
+      return '<li><span class="day">' + md + '</span> · ' + msg + '</li>';
+    }).join('');
+  } catch (e) {
+    fail('网络或额度');
+  }
+})();
+</script>
 </body>
 </html>

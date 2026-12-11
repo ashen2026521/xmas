@@ -68,8 +68,8 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x05040b, 0.012);
 
 const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 500);
-camera.position.set(0, 7.6, 17.5);
-camera.lookAt(0, 6.2, 0);
+camera.position.set(0, 7.6, 19.2);
+camera.lookAt(0, 6.4, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -78,7 +78,7 @@ document.body.appendChild(renderer.domElement);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.5, 0.9, 0.05);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.25, 0.9, 0.05);
 composer.addPass(bloom);
 
 const sprite = (() => {
@@ -92,7 +92,7 @@ const sprite = (() => {
   return new THREE.CanvasTexture(cv);
 })();
 
-/* ========== 极光 ========== */
+/* ========== 极光（收小收暗） ========== */
 const auroraGroup = new THREE.Group();
 scene.add(auroraGroup);
 
@@ -143,14 +143,14 @@ void main(){
   float a = v * fade;
 
   vec3 col = mix(uColorA, uColorB, smoothstep(0.15, 0.95, uv.y * 0.75 + band * 0.35));
-  gl_FragColor = vec4(col * (0.55 + v * 1.1), a * 0.5);
+  gl_FragColor = vec4(col * (0.28 + v * 0.55), a * 0.20);
 }
 `;
 
 const auroraLayers = [
-  { x: 0,  y: 15, z: -34, w: 86, h: 30, a: 0x53ffd0, b: 0x9b6bff, seed: 0.0,  boost: 1.0 },
-  { x: -14, y: 17, z: -46, w: 96, h: 34, a: 0x7affc8, b: 0x6a8cff, seed: 3.7,  boost: 0.8 },
-  { x: 16, y: 14, z: -58, w: 104, h: 36, a: 0xa6ffe0, b: 0xb07bff, seed: 7.3, boost: 0.65 }
+  { x: 0,   y: 14, z: -40, w: 52, h: 17, a: 0x53ffd0, b: 0x9b6bff, seed: 0.0 },
+  { x: -10, y: 16, z: -52, w: 60, h: 20, a: 0x7affc8, b: 0x6a8cff, seed: 3.7 },
+  { x: 12,  y: 13, z: -64, w: 66, h: 22, a: 0xa6ffe0, b: 0xb07bff, seed: 7.3 }
 ];
 
 const auroraMats = [];
@@ -173,13 +173,12 @@ auroraLayers.forEach(L => {
   const mesh = new THREE.Mesh(g, m);
   mesh.position.set(L.x, L.y, L.z);
   mesh.rotation.x = -0.04;
-  mesh.userData.boost = L.boost;
   auroraGroup.add(mesh);
   auroraMats.push(m);
 });
 
-/* ========== 树 ========== */
-const N = 34000, H = 11.4, R = 4.7;
+/* ========== 树（更密、更宽、层距更紧） ========== */
+const N = 52000, H = 11.0, R = 5.7;
 const base = new Float32Array(N*3);
 const clr  = new Float32Array(N*3);
 const col  = new THREE.Color();
@@ -188,9 +187,9 @@ for (let i = 0; i < N; i++) {
   const t = Math.pow(Math.random(), 0.78);
   const y = t * H;
   const r = (1 - t) * R * (0.86 + Math.random()*0.26);
-  const a = t * Math.PI * 2 * 16 + Math.random() * 0.6;
+  const a = t * Math.PI * 2 * 18 + Math.random() * 0.6;
   base[i*3]   = Math.cos(a)*r + (Math.random()-0.5)*0.30;
-  base[i*3+1] = y + (Math.random()-0.5)*0.16;
+  base[i*3+1] = y + (Math.random()-0.5)*0.09;
   base[i*3+2] = Math.sin(a)*r + (Math.random()-0.5)*0.30;
 
   const p = Math.random();
@@ -205,7 +204,7 @@ geo.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
 geo.setAttribute('color', new THREE.BufferAttribute(clr, 3));
 
 const points = new THREE.Points(geo, new THREE.PointsMaterial({
-  size: 0.05, map: sprite, vertexColors: true, transparent: true,
+  size: 0.044, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending
 }));
 
@@ -215,9 +214,9 @@ scene.add(group);
 
 /* ========== 顶星 ========== */
 const starGeo = new THREE.BufferGeometry();
-const sn = 380, sp = new Float32Array(sn*3), sc = new Float32Array(sn*3);
+const sn = 420, sp = new Float32Array(sn*3), sc = new Float32Array(sn*3);
 for (let i = 0; i < sn; i++) {
-  const rr = Math.pow(Math.random(), 2) * 0.62;
+  const rr = Math.pow(Math.random(), 2) * 0.64;
   const a = Math.random()*Math.PI*2, b = Math.acos(2*Math.random()-1);
   sp[i*3]   = Math.sin(b)*Math.cos(a)*rr;
   sp[i*3+1] = H + 0.32 + Math.cos(b)*rr;
@@ -254,11 +253,11 @@ cat.add(body, head, earL, earR, eyeL, eyeR, tail);
 cat.position.set(0, H + 0.62, 0);
 group.add(cat);
 
-/* ========== 光环 ========== */
+/* ========== 光环（跟着放宽） ========== */
 const rings = [];
 for (let k = 0; k < 3; k++) {
-  const rn = 1100, rp = new Float32Array(rn*3), rc = new Float32Array(rn*3);
-  const rr = 4.6 + k * 2.3;
+  const rn = 1200, rp = new Float32Array(rn*3), rc = new Float32Array(rn*3);
+  const rr = 5.6 + k * 2.4;
   for (let i = 0; i < rn; i++) {
     const a = Math.random()*Math.PI*2;
     rp[i*3]   = Math.cos(a)*rr;
@@ -337,7 +336,7 @@ addEventListener('pointermove', e => {
     const ps = [...pointers.values()];
     const d = Math.hypot(ps[0].x-ps[1].x, ps[0].y-ps[1].y);
     if (pinchDist > 0 && d > 0) {
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z * (pinchDist/d), 9, 34);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z * (pinchDist/d), 10, 36);
     }
     pinchDist = d;
   }
@@ -381,8 +380,8 @@ function makeRipple(nx, ny) {
     const dist = cx*cx + cy*cy + cz*cz;
     if (dist < best) { best = dist; bx = arr[i3]; by = arr[i3+1]; bz = arr[i3+2]; }
   }
-  if (best < 70) {
-    ripples.push({ x:bx, y:by, z:bz, r:3.6, power:1.7, t0: clock.elapsedTime, life:1.15 });
+  if (best < 80) {
+    ripples.push({ x:bx, y:by, z:bz, r:3.8, power:1.8, t0: clock.elapsedTime, life:1.15 });
   }
 }
 
@@ -409,7 +408,7 @@ function makeTextPoints(str) {
       if (data[(y*cv.width + x)*4 + 3] > 128) pts.push([x, y]);
   if (!pts.length) return null;
 
-  const s = 11 / cv.width;
+  const s = 12 / cv.width;
   const out = new Float32Array(N*3);
   for (let i = 0; i < N; i++) {
     const p = pts[(i*7) % pts.length];
@@ -551,7 +550,6 @@ setTimeout(hideHint, 12000);
 
 /* ========== 时间彩蛋 ========== */
 const nowD = new Date();
-if (nowD.getHours() >= 23 || nowD.getHours() < 1) bloom.strength = 1.9;
 if (nowD.getMonth() === 11 && nowD.getDate() === 25) {
   document.getElementById('title').textContent = '🎄 Merry Christmas 🎄';
 }
@@ -564,9 +562,9 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  auroraMats.forEach((m, i) => { m.uniforms.uTime.value = t; });
-  auroraGroup.rotation.y = Math.sin(t * 0.045) * 0.06;
-  auroraGroup.position.x = Math.sin(t * 0.03) * 2.2;
+  auroraMats.forEach(m => { m.uniforms.uTime.value = t; });
+  auroraGroup.rotation.y = Math.sin(t * 0.045) * 0.05;
+  auroraGroup.position.x = Math.sin(t * 0.03) * 1.6;
 
   if (!dragging && textTarget < 0.5) {
     rotY += rotVel * dt * 3;
@@ -588,7 +586,7 @@ function animate() {
     if (doorT > 0.002) {
       const dy = Math.abs(y - 6);
       if (dy < 5.2) {
-        const k = (1 - dy/5.2) * doorT * 1.7;
+        const k = (1 - dy/5.2) * doorT * 1.8;
         x += (x >= 0 ? 1 : -1) * k;
       }
     }
@@ -651,7 +649,7 @@ function animate() {
   }
 
   camera.position.y = 7.6 + Math.sin(t * 0.4) * 0.3;
-  camera.lookAt(0, 6.2 + te * 2.2, 0);
+  camera.lookAt(0, 6.4 + te * 2.2, 0);
 
   composer.render();
 }

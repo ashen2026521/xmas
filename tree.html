@@ -65,9 +65,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 /* ========== 基础 ========== */
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x05040b, 0.012);
+scene.fog = new THREE.FogExp2(0x05040b, 0.010);
 
-const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 900);
 camera.position.set(0, 7.6, 19.2);
 camera.lookAt(0, 6.4, 0);
 
@@ -78,7 +78,7 @@ document.body.appendChild(renderer.domElement);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.25, 0.9, 0.05);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.2, 0.9, 0.08);
 composer.addPass(bloom);
 
 const sprite = (() => {
@@ -92,92 +92,94 @@ const sprite = (() => {
   return new THREE.CanvasTexture(cv);
 })();
 
-/* ========== 极光（收小收暗） ========== */
-const auroraGroup = new THREE.Group();
-scene.add(auroraGroup);
+/* ========== 银河星空（暗于树） ========== */
+const skyGroup = new THREE.Group();
+scene.add(skyGroup);
 
-const auroraVert = `
-varying vec2 vUv;
-void main(){
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+const R_SKY = 240;
+
+/* 散星 */
+const scatterN = 1700;
+const sPos = new Float32Array(scatterN*3);
+const sCol = new Float32Array(scatterN*3);
+const sc0 = new THREE.Color();
+for (let i = 0; i < scatterN; i++) {
+  const az = Math.random() * Math.PI * 2;
+  const el = 0.16 + Math.random() * 1.15;
+  const r = R_SKY * (0.9 + Math.random() * 0.2);
+  sPos[i*3]   = Math.cos(az) * Math.cos(el) * r;
+  sPos[i*3+1] = Math.sin(el) * r;
+  sPos[i*3+2] = Math.sin(az) * Math.cos(el) * r;
+  const b = 0.35 + Math.random() * 0.5;
+  sc0.setHSL(0.60 + Math.random()*0.08, 0.25, b * 0.7);
+  sCol[i*3] = sc0.r; sCol[i*3+1] = sc0.g; sCol[i*3+2] = sc0.b;
 }
-`;
+const scatterGeo = new THREE.BufferGeometry();
+scatterGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+scatterGeo.setAttribute('color', new THREE.BufferAttribute(sCol, 3));
+const scatterStars = new THREE.Points(scatterGeo, new THREE.PointsMaterial({
+  size: 0.85, map: sprite, vertexColors: true, transparent: true,
+  opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending
+}));
+skyGroup.add(scatterStars);
 
-const auroraFrag = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uSeed;
-uniform vec3 uColorA;
-uniform vec3 uColorB;
+/* 银河带 */
+const mwN = 11000;
+const mPos = new Float32Array(mwN*3);
+const mCol = new Float32Array(mwN*3);
+const mc = new THREE.Color();
+for (let i = 0; i < mwN; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const band = (Math.random() + Math.random() + Math.random() - 1.5) * 0.11;
+  const r = R_SKY * (0.88 + Math.random() * 0.24);
+  const dir = new THREE.Vector3(Math.cos(a), band, Math.sin(a)).normalize();
+  mPos[i*3]   = dir.x * r;
+  mPos[i*3+1] = dir.y * r;
+  mPos[i*3+2] = dir.z * r;
 
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  const q = Math.random();
+  if (q < 0.10)      mc.setHSL(0.10, 0.45, 0.55);
+  else if (q < 0.22) mc.setHSL(0.60, 0.45, 0.60);
+  else               mc.setHSL(0.62, 0.15, 0.42 + Math.random() * 0.28);
+  mCol[i*3] = mc.r; mCol[i*3+1] = mc.g; mCol[i*3+2] = mc.b;
 }
+const mwGeo = new THREE.BufferGeometry();
+mwGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+mwGeo.setAttribute('color', new THREE.BufferAttribute(mCol, 3));
+const milky = new THREE.Points(mwGeo, new THREE.PointsMaterial({
+  size: 0.72, map: sprite, vertexColors: true, transparent: true,
+  opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending
+}));
+skyGroup.add(milky);
 
-float fbm(vec2 p){
-  float v = 0.0, a = 0.5;
-  for(int i = 0; i < 4; i++){
-    v += a * noise(p);
-    p *= 2.03;
-    a *= 0.5;
-  }
-  return v;
-}
+/* 银河的斜角 —— 让带子从左下往右上斜过去 */
+skyGroup.rotation.z = 0.62;
+skyGroup.rotation.x = -0.12;
+skyGroup.position.y = 26;
 
-void main(){
-  vec2 uv = vUv;
-  float t = uTime * 0.06 + uSeed;
-
-  float streak = fbm(vec2(uv.x * 3.2 + t * 0.7, uv.y * 0.75 - t * 0.12));
-  float band   = fbm(vec2(uv.x * 1.5 - t * 0.22, uv.y * 1.25 + t * 0.09));
-  float v = smoothstep(0.40, 0.95, streak * 0.62 + band * 0.72);
-
-  float fade = smoothstep(0.0, 0.24, uv.y) * (1.0 - smoothstep(0.52, 1.0, uv.y));
-  float a = v * fade;
-
-  vec3 col = mix(uColorA, uColorB, smoothstep(0.15, 0.95, uv.y * 0.75 + band * 0.35));
-  gl_FragColor = vec4(col * (0.28 + v * 0.55), a * 0.20);
-}
-`;
-
-const auroraLayers = [
-  { x: 0,   y: 14, z: -40, w: 52, h: 17, a: 0x53ffd0, b: 0x9b6bff, seed: 0.0 },
-  { x: -10, y: 16, z: -52, w: 60, h: 20, a: 0x7affc8, b: 0x6a8cff, seed: 3.7 },
-  { x: 12,  y: 13, z: -64, w: 66, h: 22, a: 0xa6ffe0, b: 0xb07bff, seed: 7.3 }
-];
-
-const auroraMats = [];
-auroraLayers.forEach(L => {
-  const g = new THREE.PlaneGeometry(L.w, L.h, 1, 1);
-  const m = new THREE.ShaderMaterial({
-    vertexShader: auroraVert,
-    fragmentShader: auroraFrag,
-    uniforms: {
-      uTime: { value: 0 },
-      uSeed: { value: L.seed },
-      uColorA: { value: new THREE.Color(L.a) },
-      uColorB: { value: new THREE.Color(L.b) }
-    },
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide
+/* 三团极淡的星云光晕 */
+const nebulaTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(128,128,0,128,128,128);
+  g.addColorStop(0,'rgba(200,210,255,.55)');
+  g.addColorStop(0.45,'rgba(160,150,255,.18)');
+  g.addColorStop(1,'rgba(120,110,200,0)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(cv);
+})();
+[[-70, 40, -150, 90], [30, 60, -190, 120], [110, 30, -130, 70]].forEach(([x,y,z,s]) => {
+  const m = new THREE.SpriteMaterial({
+    map: nebulaTex, transparent: true, opacity: 0.16,
+    blending: THREE.AdditiveBlending, depthWrite: false
   });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.position.set(L.x, L.y, L.z);
-  mesh.rotation.x = -0.04;
-  auroraGroup.add(mesh);
-  auroraMats.push(m);
+  const sp2 = new THREE.Sprite(m);
+  sp2.position.set(x, y, z);
+  sp2.scale.set(s, s, 1);
+  skyGroup.add(sp2);
 });
 
-/* ========== 树（更密、更宽、层距更紧） ========== */
+/* ========== 树 ========== */
 const N = 52000, H = 11.0, R = 5.7;
 const base = new Float32Array(N*3);
 const clr  = new Float32Array(N*3);
@@ -253,7 +255,7 @@ cat.add(body, head, earL, earR, eyeL, eyeR, tail);
 cat.position.set(0, H + 0.62, 0);
 group.add(cat);
 
-/* ========== 光环（跟着放宽） ========== */
+/* ========== 光环 ========== */
 const rings = [];
 for (let k = 0; k < 3; k++) {
   const rn = 1200, rp = new Float32Array(rn*3), rc = new Float32Array(rn*3);
@@ -562,9 +564,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  auroraMats.forEach(m => { m.uniforms.uTime.value = t; });
-  auroraGroup.rotation.y = Math.sin(t * 0.045) * 0.05;
-  auroraGroup.position.x = Math.sin(t * 0.03) * 1.6;
+  skyGroup.rotation.y = t * 0.004;
 
   if (!dragging && textTarget < 0.5) {
     rotY += rotVel * dt * 3;

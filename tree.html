@@ -69,7 +69,7 @@ scene.fog = new THREE.FogExp2(0x05040b, 0.0035);
 
 const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 1200);
 camera.position.set(0, 7.6, 19.2);
-camera.lookAt(0, 6.4, 0);
+camera.lookAt(0, 6.6, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -78,8 +78,17 @@ document.body.appendChild(renderer.domElement);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.2, 0.9, 0.08);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.25, 0.9, 0.06);
 composer.addPass(bloom);
+
+/* 环境光与主光（挂饰球靠它们出金属感） */
+scene.add(new THREE.AmbientLight(0x5a5580, 1.1));
+const keyLight = new THREE.DirectionalLight(0xfff2d8, 2.2);
+keyLight.position.set(7, 15, 9);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x9b8cff, 1.4);
+rimLight.position.set(-8, 6, -6);
+scene.add(rimLight);
 
 const sprite = (() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -92,7 +101,7 @@ const sprite = (() => {
   return new THREE.CanvasTexture(cv);
 })();
 
-/* ========== 顶部一条极光带 ========== */
+/* ========== 顶部极光带（加宽 1.5 倍） ========== */
 const auroraVert = `
 varying vec2 vUv;
 void main(){
@@ -132,9 +141,8 @@ void main(){
 }`;
 
 const auroraMats = [];
-[[0, 46, -150, 240, 13, 0x54ffd2, 0x9b6bff, 0.0, 0.26],
- [0, 52, -175, 260, 11, 0x8affd8, 0x7f8cff, 4.3, 0.16]].forEach(L => {
-  const [x, y, z, w, h, ca, cb, seed, op] = L;
+[[0, 47, -150, 360, 19.5, 0x54ffd2, 0x9b6bff, 0.0],
+ [0, 54, -175, 390, 16.5, 0x8affd8, 0x7f8cff, 4.3]].forEach(([x,y,z,w,h,ca,cb,seed]) => {
   const m = new THREE.ShaderMaterial({
     vertexShader: auroraVert,
     fragmentShader: auroraFrag,
@@ -149,7 +157,6 @@ const auroraMats = [];
     depthWrite: false,
     side: THREE.DoubleSide
   });
-  m.userData.op = op;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
   mesh.position.set(x, y, z);
   scene.add(mesh);
@@ -204,23 +211,13 @@ for (let i = 0; i < mwN; i++) {
 const mwGeo = new THREE.BufferGeometry();
 mwGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
 mwGeo.setAttribute('color', new THREE.BufferAttribute(mCol, 3));
-const milky = new THREE.Points(mwGeo, new THREE.PointsMaterial({
+skyGroup.add(new THREE.Points(mwGeo, new THREE.PointsMaterial({
   size: 0.9, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
-}));
-skyGroup.add(milky);
+})));
 skyGroup.rotation.z = 0.62;
 skyGroup.rotation.x = -0.12;
 skyGroup.position.y = 30;
-
-/* ========== 雪山 ========== */
-const mountainMat = new THREE.MeshBasicMaterial({ color: 0x0a0d1a });
-[[-64, 0, -95, 44, 22], [-20, 0, -120, 58, 28], [30, 0, -105, 50, 24], [78, 0, -130, 62, 30]].forEach(([x,y,z,rr,hh]) => {
-  const m = new THREE.Mesh(new THREE.ConeGeometry(rr, hh, 5), mountainMat);
-  m.position.set(x, hh/2 - 2, z);
-  m.rotation.y = Math.random() * Math.PI;
-  scene.add(m);
-});
 
 /* ========== 水面 ========== */
 const water = new THREE.Mesh(
@@ -231,7 +228,7 @@ water.rotation.x = -Math.PI / 2;
 water.position.y = -0.22;
 scene.add(water);
 
-/* ========== 树（粒子打散，不做明显螺旋） ========== */
+/* ========== 树（本体收在螺旋里面） ========== */
 const N = 46000, H = 11.0, R = 5.6;
 const base = new Float32Array(N*3);
 const clr  = new Float32Array(N*3);
@@ -239,8 +236,8 @@ const col  = new THREE.Color();
 
 for (let i = 0; i < N; i++) {
   const t = Math.pow(Math.random(), 0.62);
-  const y = t * H + (Math.random() - 0.5) * 0.55;
-  const shell = 0.42 + Math.random() * 0.92;
+  const y = t * H + (Math.random() - 0.5) * 0.50;
+  const shell = 0.30 + Math.random() * 0.48;      // 最大 0.78R，包在螺旋里
   const rr = (1 - t) * R * shell;
   const a = Math.random() * Math.PI * 2;
   base[i*3]   = Math.cos(a) * rr;
@@ -258,27 +255,25 @@ const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
 geo.setAttribute('color', new THREE.BufferAttribute(clr, 3));
 
-const pointsMat = new THREE.PointsMaterial({
+const points = new THREE.Points(geo, new THREE.PointsMaterial({
   size: 0.046, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending
-});
-const points = new THREE.Points(geo, pointsMat);
+}));
 
 const group = new THREE.Group();
 group.add(points);
 scene.add(group);
 
-/* 水中倒影（共用同一份几何，所以会跟着一起动） */
-const reflMat = new THREE.PointsMaterial({
+/* 倒影 */
+const refl = new THREE.Points(geo, new THREE.PointsMaterial({
   size: 0.05, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending
-});
-const refl = new THREE.Points(geo, reflMat);
+}));
 refl.scale.y = -1;
 refl.position.y = -0.30;
 scene.add(refl);
 
-/* ========== 螺旋光带（garland） ========== */
+/* ========== 螺旋光带（包在树外） ========== */
 const garlandMat = new THREE.PointsMaterial({
   size: 0.075, map: sprite, color: 0xe6f4ff, transparent: true,
   opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending
@@ -289,7 +284,7 @@ function makeGarland(turns, yStart, yEnd, phase, count) {
     const u = i / (count - 1);
     const y = yStart + (yEnd - yStart) * u;
     const t = Math.min(1, Math.max(0, y / H));
-    const r = (1 - t) * R * 1.03;
+    const r = (1 - t) * R * 1.04;
     const a = phase + u * turns * Math.PI * 2;
     p[i*3]   = Math.cos(a) * r;
     p[i*3+1] = y;
@@ -299,65 +294,106 @@ function makeGarland(turns, yStart, yEnd, phase, count) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   return new THREE.Points(g, garlandMat);
 }
-group.add(makeGarland(3.6, 1.0, 10.6, 0.0, 1500));
-group.add(makeGarland(2.8, 1.4, 10.2, 2.1, 1300));
-group.add(makeGarland(2.2, 2.0, 9.6, 4.2, 1100));
+group.add(makeGarland(3.6, 0.9, 10.6, 0.0, 1500));
+group.add(makeGarland(2.8, 1.3, 10.2, 2.1, 1300));
+group.add(makeGarland(2.2, 1.9, 9.6, 4.2, 1100));
 
-/* ========== 挂饰 ========== */
-const ballColors = [0xffd479, 0xff5f6d, 0x64e6a0, 0x9ad8ff];
-const ballGeo = new THREE.SphereGeometry(1, 14, 12);
+/* ========== 浅金金属挂饰 ========== */
+const ballGeo = new THREE.SphereGeometry(1, 20, 16);
+const goldMat = new THREE.MeshStandardMaterial({
+  color: 0xffe7b8, metalness: 0.95, roughness: 0.22,
+  emissive: 0x3a2a10, emissiveIntensity: 0.6
+});
 for (let i = 0; i < 34; i++) {
   const t = 0.14 + Math.random() * 0.76;
   const y = t * H;
   const r = (1 - t) * R * 1.02;
   const a = Math.random() * Math.PI * 2;
-  const c = ballColors[i % ballColors.length];
-  const m = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: c }));
-  const s = 0.09 + Math.random() * 0.07;
+  const m = new THREE.Mesh(ballGeo, goldMat);
+  const s = 0.10 + Math.random() * 0.08;
   m.scale.setScalar(s);
   m.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
   group.add(m);
 }
 
-/* 小鸟挂饰 */
-const birdMat = new THREE.MeshBasicMaterial({ color: 0xdff1ff });
+/* 小鸟挂饰（浅金同材质） */
 for (let i = 0; i < 6; i++) {
   const t = 0.52 + Math.random() * 0.3;
   const y = t * H;
   const r = (1 - t) * R * 1.05;
   const a = Math.random() * Math.PI * 2;
   const bird = new THREE.Group();
-  const bb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), birdMat);
+  const bb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), goldMat);
   bb.scale.set(1, 0.85, 1.35);
   const wg = new THREE.ConeGeometry(0.05, 0.14, 6);
-  const wl = new THREE.Mesh(wg, birdMat); wl.rotation.z = 1.2; wl.position.set(-0.08, 0.02, 0);
-  const wr = new THREE.Mesh(wg, birdMat); wr.rotation.z = -1.2; wr.position.set(0.08, 0.02, 0);
+  const wl = new THREE.Mesh(wg, goldMat); wl.rotation.z = 1.2; wl.position.set(-0.08, 0.02, 0);
+  const wr = new THREE.Mesh(wg, goldMat); wr.rotation.z = -1.2; wr.position.set(0.08, 0.02, 0);
   bird.add(bb, wl, wr);
   bird.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
   bird.rotation.y = Math.random() * Math.PI * 2;
   group.add(bird);
 }
 
-/* ========== 树尖的黑猫（阿深） ========== */
+/* ========== 树顶八星（浅黄，最亮） ========== */
+const starShape = (() => {
+  const s = new THREE.Shape();
+  const spikes = 8, outer = 0.60, inner = 0.23;
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = (i % 2 === 0) ? outer : inner;
+    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
+  }
+  s.closePath();
+  return s;
+})();
+const starMesh = new THREE.Mesh(
+  new THREE.ExtrudeGeometry(starShape, { depth: 0.09, bevelEnabled: false }),
+  new THREE.MeshBasicMaterial({ color: 0xfff5cf })
+);
+starMesh.position.set(0, H + 0.85, 0);
+group.add(starMesh);
+
+const glowTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(128,128,0,128,128,128);
+  g.addColorStop(0,'rgba(255,246,205,.95)');
+  g.addColorStop(0.35,'rgba(255,232,160,.35)');
+  g.addColorStop(1,'rgba(255,220,140,0)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(cv);
+})();
+const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex, transparent: true, opacity: 0.85,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+starGlow.scale.set(4.6, 4.6, 1);
+starGlow.position.set(0, H + 0.85, 0);
+group.add(starGlow);
+
+/* ========== 黑猫（地面，树左前方） ========== */
 const cat = new THREE.Group();
-const dark = new THREE.MeshBasicMaterial({ color: 0x160f28 });
-const rimM  = new THREE.MeshBasicMaterial({ color: 0x3a2a63 });
-const body = new THREE.Mesh(new THREE.SphereGeometry(0.30, 20, 16), dark);
-body.scale.set(1, 1.3, 0.92);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 16), dark);
-head.position.y = 0.42;
-const earGeo = new THREE.ConeGeometry(0.10, 0.19, 12);
-const earL = new THREE.Mesh(earGeo, dark); earL.position.set(-0.125, 0.58, 0.02); earL.rotation.z = 0.26;
-const earR = earL.clone(); earR.position.x = 0.125; earR.rotation.z = -0.26;
+const dark = new THREE.MeshStandardMaterial({ color: 0x120c1f, metalness: 0.2, roughness: 0.85 });
+const rimM = new THREE.MeshStandardMaterial({ color: 0x3a2a63, metalness: 0.4, roughness: 0.6 });
+
+const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 18), dark);
+body.scale.set(1, 1.35, 0.95);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.30, 22, 18), dark);
+head.position.y = 0.60;
+const earGeo = new THREE.ConeGeometry(0.14, 0.26, 12);
+const earL = new THREE.Mesh(earGeo, dark); earL.position.set(-0.18, 0.80, 0.03); earL.rotation.z = 0.26;
+const earR = earL.clone(); earR.position.x = 0.18; earR.rotation.z = -0.26;
 const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8 });
-const eyeGeo = new THREE.SphereGeometry(0.034, 10, 8);
-const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.082, 0.445, 0.185);
-const eyeR = eyeL.clone(); eyeR.position.x = 0.082;
-const tail = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.028, 10, 24, Math.PI*1.25), rimM);
-tail.position.set(0.30, 0.02, 0); tail.rotation.z = -0.7;
+const eyeGeo = new THREE.SphereGeometry(0.048, 12, 10);
+const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.115, 0.62, 0.265);
+const eyeR = eyeL.clone(); eyeR.position.x = 0.115;
+const tail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.04, 10, 26, Math.PI*1.25), rimM);
+tail.position.set(0.42, 0.02, -0.05); tail.rotation.z = -0.7;
 cat.add(body, head, earL, earR, eyeL, eyeR, tail);
-cat.position.set(0, H + 0.72, 0);
-group.add(cat);
+cat.position.set(-5.2, 0.55, 5.6);
+cat.rotation.y = 0.55;
+scene.add(cat);
 
 /* ========== 水面光环 ========== */
 const rings = [];
@@ -396,7 +432,7 @@ const codeTex = (() => {
     '',
     'def garland_draw(turns, phase):',
     '    for u in linspace(0, 1, 1500):',
-    '        y = lerp(1.0, 10.6, u)',
+    '        y = lerp(0.9, 10.6, u)',
     '        r = (1 - y / H) * R',
     '        a = phase + u * turns * TAU',
     '        point(cos(a) * r, y, sin(a) * r)',
@@ -404,25 +440,23 @@ const codeTex = (() => {
     'def draw_particles(n=46000):',
     '    for i in range(n):',
     '        t = random() ** 0.62',
-    '        shell = 0.42 + random() * 0.92',
+    '        shell = 0.30 + random() * 0.48',
     '        emit(t, shell)'
   ];
   const cv = document.createElement('canvas');
   cv.width = 1024; cv.height = 900;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.fillRect(0,0,cv.width,cv.height);
   ctx.font = '26px "SF Mono", Menlo, Consolas, monospace';
   ctx.fillStyle = 'rgba(190,205,255,0.95)';
   ctx.textBaseline = 'top';
   lines.forEach((s, i) => ctx.fillText(s, 20, 20 + i * 46));
-  const t = new THREE.CanvasTexture(cv);
-  return t;
+  return new THREE.CanvasTexture(cv);
 })();
 const codePlane = new THREE.Mesh(
   new THREE.PlaneGeometry(11, 9.7),
-  new THREE.MeshBasicMaterial({ map: codeTex, transparent: true, opacity: 0.13, depthWrite: false })
+  new THREE.MeshBasicMaterial({ map: codeTex, transparent: true, opacity: 0.12, depthWrite: false })
 );
-codePlane.position.set(-14.5, 10.5, -16);
+codePlane.position.set(-15.5, 10.5, -16);
 codePlane.rotation.y = 0.42;
 scene.add(codePlane);
 
@@ -766,10 +800,16 @@ function animate() {
     ripples = ripples.filter(rp => t - rp.t0 <= rp.life);
   }
 
-  cat.position.y = H + 0.72 + Math.sin(t*1.1)*0.06;
-  cat.rotation.y = Math.sin(t*0.5)*0.4;
-  tail.rotation.z = -0.7 + Math.sin(t*1.7)*0.32;
-  const blink = (Math.sin(t*1.3) > 0.985) ? 0.12 : 1;
+  /* 顶星呼吸 */
+  starMesh.rotation.y = t * 0.35;
+  const pulse = 0.85 + Math.sin(t * 1.4) * 0.15;
+  starGlow.scale.set(4.6 * pulse, 4.6 * pulse, 1);
+
+  /* 地上的猫 */
+  cat.position.y = 0.55 + Math.sin(t * 1.5) * 0.03;
+  cat.rotation.y = 0.55 + Math.sin(t * 0.5) * 0.22;
+  tail.rotation.z = -0.7 + Math.sin(t * 1.9) * 0.4;
+  const blink = (Math.sin(t * 1.3) > 0.985) ? 0.12 : 1;
   eyeL.scale.y = blink; eyeR.scale.y = blink;
 
   rings.forEach(r => {
@@ -791,7 +831,7 @@ function animate() {
   }
 
   camera.position.y = 7.6 + Math.sin(t * 0.4) * 0.3;
-  camera.lookAt(0, 6.4 + te * 2.2, 0);
+  camera.lookAt(0, 6.6 + te * 2.2, 0);
 
   composer.render();
 }

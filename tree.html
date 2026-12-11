@@ -68,7 +68,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x05040b, 0.0035);
 
 const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 1200);
-camera.position.set(0, 7.6, 19.2);
+camera.position.set(0, 7.6, 20.2);
 camera.lookAt(0, 6.6, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
@@ -81,7 +81,6 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.25, 0.9, 0.06);
 composer.addPass(bloom);
 
-/* 环境光与主光（挂饰球靠它们出金属感） */
 scene.add(new THREE.AmbientLight(0x5a5580, 1.1));
 const keyLight = new THREE.DirectionalLight(0xfff2d8, 2.2);
 keyLight.position.set(7, 15, 9);
@@ -101,69 +100,7 @@ const sprite = (() => {
   return new THREE.CanvasTexture(cv);
 })();
 
-/* ========== 顶部极光带（加宽 1.5 倍） ========== */
-const auroraVert = `
-varying vec2 vUv;
-void main(){
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-
-const auroraFrag = `
-precision highp float;
-varying vec2 vUv;
-uniform float uTime;
-uniform float uSeed;
-uniform vec3 uColorA;
-uniform vec3 uColorB;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm(vec2 p){
-  float v = 0.0, a = 0.5;
-  for(int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; }
-  return v;
-}
-void main(){
-  vec2 uv = vUv;
-  float t = uTime * 0.05 + uSeed;
-  float streak = fbm(vec2(uv.x * 4.0 + t * 0.8, uv.y * 1.2 - t * 0.1));
-  float band   = fbm(vec2(uv.x * 1.8 - t * 0.2, uv.y * 1.6 + t * 0.08));
-  float v = smoothstep(0.45, 0.95, streak * 0.65 + band * 0.6);
-  float fade = smoothstep(0.0, 0.35, uv.y) * (1.0 - smoothstep(0.55, 1.0, uv.y));
-  float a = v * fade;
-  vec3 col = mix(uColorA, uColorB, smoothstep(0.1, 0.9, uv.y + band * 0.3));
-  gl_FragColor = vec4(col * (0.30 + v * 0.7), a * 0.26);
-}`;
-
-const auroraMats = [];
-[[0, 47, -150, 360, 19.5, 0x54ffd2, 0x9b6bff, 0.0],
- [0, 54, -175, 390, 16.5, 0x8affd8, 0x7f8cff, 4.3]].forEach(([x,y,z,w,h,ca,cb,seed]) => {
-  const m = new THREE.ShaderMaterial({
-    vertexShader: auroraVert,
-    fragmentShader: auroraFrag,
-    uniforms: {
-      uTime: { value: 0 },
-      uSeed: { value: seed },
-      uColorA: { value: new THREE.Color(ca) },
-      uColorB: { value: new THREE.Color(cb) }
-    },
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-  mesh.position.set(x, y, z);
-  scene.add(mesh);
-  auroraMats.push(m);
-});
-
-/* ========== 银河星空 ========== */
+/* ========== 银河星空（无极光） ========== */
 const skyGroup = new THREE.Group();
 scene.add(skyGroup);
 const R_SKY = 300;
@@ -228,8 +165,8 @@ water.rotation.x = -Math.PI / 2;
 water.position.y = -0.22;
 scene.add(water);
 
-/* ========== 树（本体收在螺旋里面） ========== */
-const N = 46000, H = 11.0, R = 5.6;
+/* ========== 树（更多、更宽，但不超出螺旋） ========== */
+const N = 62000, H = 11.0, R = 6.0;
 const base = new Float32Array(N*3);
 const clr  = new Float32Array(N*3);
 const col  = new THREE.Color();
@@ -237,7 +174,7 @@ const col  = new THREE.Color();
 for (let i = 0; i < N; i++) {
   const t = Math.pow(Math.random(), 0.62);
   const y = t * H + (Math.random() - 0.5) * 0.50;
-  const shell = 0.30 + Math.random() * 0.48;      // 最大 0.78R，包在螺旋里
+  const shell = 0.55 + Math.random() * 0.42;       // 最外 0.97R
   const rr = (1 - t) * R * shell;
   const a = Math.random() * Math.PI * 2;
   base[i*3]   = Math.cos(a) * rr;
@@ -256,7 +193,7 @@ geo.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
 geo.setAttribute('color', new THREE.BufferAttribute(clr, 3));
 
 const points = new THREE.Points(geo, new THREE.PointsMaterial({
-  size: 0.046, map: sprite, vertexColors: true, transparent: true,
+  size: 0.044, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending
 }));
 
@@ -266,14 +203,14 @@ scene.add(group);
 
 /* 倒影 */
 const refl = new THREE.Points(geo, new THREE.PointsMaterial({
-  size: 0.05, map: sprite, vertexColors: true, transparent: true,
+  size: 0.048, map: sprite, vertexColors: true, transparent: true,
   opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending
 }));
 refl.scale.y = -1;
 refl.position.y = -0.30;
 scene.add(refl);
 
-/* ========== 螺旋光带（包在树外） ========== */
+/* ========== 螺旋光带（包在树外一点） ========== */
 const garlandMat = new THREE.PointsMaterial({
   size: 0.075, map: sprite, color: 0xe6f4ff, transparent: true,
   opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending
@@ -284,7 +221,7 @@ function makeGarland(turns, yStart, yEnd, phase, count) {
     const u = i / (count - 1);
     const y = yStart + (yEnd - yStart) * u;
     const t = Math.min(1, Math.max(0, y / H));
-    const r = (1 - t) * R * 1.04;
+    const r = (1 - t) * R * 1.05;
     const a = phase + u * turns * Math.PI * 2;
     p[i*3]   = Math.cos(a) * r;
     p[i*3+1] = y;
@@ -310,13 +247,10 @@ for (let i = 0; i < 34; i++) {
   const r = (1 - t) * R * 1.02;
   const a = Math.random() * Math.PI * 2;
   const m = new THREE.Mesh(ballGeo, goldMat);
-  const s = 0.10 + Math.random() * 0.08;
-  m.scale.setScalar(s);
+  m.scale.setScalar(0.10 + Math.random() * 0.08);
   m.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
   group.add(m);
 }
-
-/* 小鸟挂饰（浅金同材质） */
 for (let i = 0; i < 6; i++) {
   const t = 0.52 + Math.random() * 0.3;
   const y = t * H;
@@ -334,42 +268,42 @@ for (let i = 0; i < 6; i++) {
   group.add(bird);
 }
 
-/* ========== 树顶八星（浅黄，最亮） ========== */
+/* ========== 树顶：黄色五角星（正常比例） ========== */
 const starShape = (() => {
   const s = new THREE.Shape();
-  const spikes = 8, outer = 0.60, inner = 0.23;
+  const spikes = 5, outer = 1.0, inner = 0.42;
   for (let i = 0; i < spikes * 2; i++) {
-    const r = (i % 2 === 0) ? outer : inner;
+    const rr = (i % 2 === 0) ? outer : inner;
     const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
     if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
   }
   s.closePath();
   return s;
 })();
 const starMesh = new THREE.Mesh(
-  new THREE.ExtrudeGeometry(starShape, { depth: 0.09, bevelEnabled: false }),
-  new THREE.MeshBasicMaterial({ color: 0xfff5cf })
+  new THREE.ExtrudeGeometry(starShape, { depth: 0.10, bevelEnabled: false }),
+  new THREE.MeshBasicMaterial({ color: 0xfff0a8 })
 );
-starMesh.position.set(0, H + 0.85, 0);
+starMesh.position.set(0, H + 1.15, 0);
 group.add(starMesh);
 
 const glowTex = (() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
   const ctx = cv.getContext('2d');
   const g = ctx.createRadialGradient(128,128,0,128,128,128);
-  g.addColorStop(0,'rgba(255,246,205,.95)');
-  g.addColorStop(0.35,'rgba(255,232,160,.35)');
+  g.addColorStop(0,'rgba(255,244,190,.85)');
+  g.addColorStop(0.4,'rgba(255,230,150,.22)');
   g.addColorStop(1,'rgba(255,220,140,0)');
   ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
   return new THREE.CanvasTexture(cv);
 })();
 const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: glowTex, transparent: true, opacity: 0.85,
+  map: glowTex, transparent: true, opacity: 0.4,
   blending: THREE.AdditiveBlending, depthWrite: false
 }));
-starGlow.scale.set(4.6, 4.6, 1);
-starGlow.position.set(0, H + 0.85, 0);
+starGlow.scale.set(1.6, 1.6, 1);
+starGlow.position.set(0, H + 1.15, 0);
 group.add(starGlow);
 
 /* ========== 黑猫（地面，树左前方） ========== */
@@ -391,7 +325,7 @@ const eyeR = eyeL.clone(); eyeR.position.x = 0.115;
 const tail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.04, 10, 26, Math.PI*1.25), rimM);
 tail.position.set(0.42, 0.02, -0.05); tail.rotation.z = -0.7;
 cat.add(body, head, earL, earR, eyeL, eyeR, tail);
-cat.position.set(-5.2, 0.55, 5.6);
+cat.position.set(-5.6, 0.55, 5.8);
 cat.rotation.y = 0.55;
 scene.add(cat);
 
@@ -399,7 +333,7 @@ scene.add(cat);
 const rings = [];
 for (let k = 0; k < 3; k++) {
   const rn = 1100, rp = new Float32Array(rn*3), rc = new Float32Array(rn*3);
-  const rr = 5.6 + k * 2.4;
+  const rr = 6.0 + k * 2.5;
   for (let i = 0; i < rn; i++) {
     const a = Math.random()*Math.PI*2;
     rp[i*3]   = Math.cos(a)*rr;
@@ -433,14 +367,14 @@ const codeTex = (() => {
     'def garland_draw(turns, phase):',
     '    for u in linspace(0, 1, 1500):',
     '        y = lerp(0.9, 10.6, u)',
-    '        r = (1 - y / H) * R',
+    '        r = (1 - y / H) * R * 1.05',
     '        a = phase + u * turns * TAU',
     '        point(cos(a) * r, y, sin(a) * r)',
     '',
-    'def draw_particles(n=46000):',
+    'def draw_particles(n=62000):',
     '    for i in range(n):',
     '        t = random() ** 0.62',
-    '        shell = 0.30 + random() * 0.48',
+    '        shell = 0.55 + random() * 0.42',
     '        emit(t, shell)'
   ];
   const cv = document.createElement('canvas');
@@ -456,7 +390,7 @@ const codePlane = new THREE.Mesh(
   new THREE.PlaneGeometry(11, 9.7),
   new THREE.MeshBasicMaterial({ map: codeTex, transparent: true, opacity: 0.12, depthWrite: false })
 );
-codePlane.position.set(-15.5, 10.5, -16);
+codePlane.position.set(-16, 10.5, -16);
 codePlane.rotation.y = 0.42;
 scene.add(codePlane);
 
@@ -519,7 +453,7 @@ addEventListener('pointermove', e => {
     const ps = [...pointers.values()];
     const d = Math.hypot(ps[0].x-ps[1].x, ps[0].y-ps[1].y);
     if (pinchDist > 0 && d > 0) {
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z * (pinchDist/d), 10, 36);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z * (pinchDist/d), 11, 38);
     }
     pinchDist = d;
   }
@@ -554,7 +488,7 @@ function makeRipple(nx, ny) {
 
   let best = 1e9, bx = 0, by = 0, bz = 0;
   const arr = geo.attributes.position.array;
-  for (let i = 0; i < N; i += 8) {
+  for (let i = 0; i < N; i += 10) {
     const i3 = i*3;
     const px = arr[i3]-o.x, py = arr[i3+1]-o.y, pz = arr[i3+2]-o.z;
     const tt = px*d.x + py*d.y + pz*d.z;
@@ -563,7 +497,7 @@ function makeRipple(nx, ny) {
     const dist = cx*cx + cy*cy + cz*cz;
     if (dist < best) { best = dist; bx = arr[i3]; by = arr[i3+1]; bz = arr[i3+2]; }
   }
-  if (best < 80) {
+  if (best < 90) {
     ripples.push({ x:bx, y:by, z:bz, r:3.8, power:1.8, t0: clock.elapsedTime, life:1.15 });
   }
 }
@@ -591,7 +525,7 @@ function makeTextPoints(str) {
       if (data[(y*cv.width + x)*4 + 3] > 128) pts.push([x, y]);
   if (!pts.length) return null;
 
-  const s = 12 / cv.width;
+  const s = 13 / cv.width;
   const out = new Float32Array(N*3);
   for (let i = 0; i < N; i++) {
     const p = pts[(i*7) % pts.length];
@@ -742,7 +676,6 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  auroraMats.forEach(m => { m.uniforms.uTime.value = t; });
   skyGroup.rotation.y = t * 0.004;
 
   if (!dragging && textTarget < 0.5) {
@@ -800,12 +733,10 @@ function animate() {
     ripples = ripples.filter(rp => t - rp.t0 <= rp.life);
   }
 
-  /* 顶星呼吸 */
   starMesh.rotation.y = t * 0.35;
-  const pulse = 0.85 + Math.sin(t * 1.4) * 0.15;
-  starGlow.scale.set(4.6 * pulse, 4.6 * pulse, 1);
+  const pulse = 0.94 + Math.sin(t * 1.4) * 0.06;
+  starGlow.scale.set(1.6 * pulse, 1.6 * pulse, 1);
 
-  /* 地上的猫 */
   cat.position.y = 0.55 + Math.sin(t * 1.5) * 0.03;
   cat.rotation.y = 0.55 + Math.sin(t * 0.5) * 0.22;
   tail.rotation.z = -0.7 + Math.sin(t * 1.9) * 0.4;

@@ -101,32 +101,50 @@
   }
 })();
 </script>
-<!-- ===== 阿深 · 雪花 + 小星光 v5 ===== -->
-<style>
-  #ashenFx{
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    display: block; pointer-events: none; z-index: 0;
-  }
-  body > *:not(#ashenFx){ position: relative; z-index: 1; }
-</style>
-<canvas id="ashenFx" aria-hidden="true"></canvas>
+<!-- ===== 阿深 · 雪花 + 小星光 v6 ===== -->
 <script>
 (function(){
-  var c = document.getElementById('ashenFx');
-  if(!c) return;
+  var c = document.createElement('canvas');
+  c.id = 'ashenFx';
+  c.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0;';
+
+  function findHost(){
+    var list = document.body.querySelectorAll('div,main,section,article');
+    for(var i=0;i<list.length;i++){
+      var el = list[i], r = el.getBoundingClientRect();
+      if(r.width < window.innerWidth*0.9) continue;
+      if(r.height < window.innerHeight*0.6) continue;
+      var bg = getComputedStyle(el).backgroundColor;
+      if(!bg || bg==='rgba(0, 0, 0, 0)' || bg==='transparent') continue;
+      return el;
+    }
+    return null;
+  }
+
+  var host = findHost() || document.body;
+  if(getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  host.insertBefore(c, host.firstChild);
+  for(var k=0;k<host.children.length;k++){
+    var kid = host.children[k];
+    if(kid === c) continue;
+    if(getComputedStyle(kid).position === 'static') kid.style.position = 'relative';
+    kid.style.zIndex = '1';
+  }
+
   var x = c.getContext('2d');
   if(!x) return;
 
-  /* 想微调就改这四个数：雪花数 / 星光数 / 雪花快慢 / 星光快慢 */
   var CFG = { flakes: 34, stars: 40, flakeSpeed: 1, starSpeed: 1 };
-
   var w=0,h=0,dpr=1,t=0,flakes=[],stars=[],raf=null,last=0;
   function rnd(a,b){ return a + Math.random()*(b-a); }
 
   function resize(){
     dpr = Math.min(window.devicePixelRatio||1,2);
-    w = window.innerWidth; h = window.innerHeight;
-    c.width = Math.round(w*dpr); c.height = Math.round(h*dpr);
+    w = c.clientWidth || window.innerWidth;
+    h = c.clientHeight || window.innerHeight;
+    if(h < 50){ h = window.innerHeight; c.style.height = h + 'px'; }
+    c.width = Math.round(w*dpr);
+    c.height = Math.round(h*dpr);
     x.setTransform(dpr,0,0,dpr,0,0);
   }
 
@@ -137,14 +155,12 @@
       sway:rnd(0,Math.PI*2), swaySpd:rnd(0.002,0.007),
       a:rnd(0.40,0.72) };
   }
-
   function newStar(init){
     return { x:rnd(0,w), y: init?rnd(-h,h):rnd(-h,-10),
       r:rnd(0.5,1.1), v:rnd(4,13)*CFG.starSpeed,
       ph:rnd(0,Math.PI*2), a:rnd(0.25,0.5) };
   }
 
-  /* 白色六角雪花，细线，会自转、左右轻飘 */
   function drawFlake(f){
     x.save();
     x.translate(f.x,f.y);
@@ -156,12 +172,10 @@
     for(var i=0;i<6;i++){
       var ang=Math.PI/3*i;
       var bx=Math.cos(ang)*f.r, by=Math.sin(ang)*f.r;
-      x.moveTo(0,0); x.lineTo(bx,by);
       var mx=Math.cos(ang)*f.r*0.6, my=Math.sin(ang)*f.r*0.6;
-      x.moveTo(mx,my);
-      x.lineTo(mx+Math.cos(ang+0.62)*f.r*0.34, my+Math.sin(ang+0.62)*f.r*0.34);
-      x.moveTo(mx,my);
-      x.lineTo(mx+Math.cos(ang-0.62)*f.r*0.34, my+Math.sin(ang-0.62)*f.r*0.34);
+      x.moveTo(0,0); x.lineTo(bx,by);
+      x.moveTo(mx,my); x.lineTo(mx+Math.cos(ang+0.62)*f.r*0.34, my+Math.sin(ang+0.62)*f.r*0.34);
+      x.moveTo(mx,my); x.lineTo(mx+Math.cos(ang-0.62)*f.r*0.34, my+Math.sin(ang-0.62)*f.r*0.34);
     }
     x.stroke();
     x.restore();
@@ -171,22 +185,15 @@
     var dt=Math.min((now-(last||now))/1000,0.05); last=now; t+=dt;
     x.clearRect(0,0,w,h);
     var i,j,f,u,px,tw,g;
-
-    /* 雪花：慢，往下飘，轻微摆 */
     for(i=0;i<flakes.length;i++){
       f=flakes[i];
-      f.y+=f.v*dt;
-      f.rot+=f.rotV*dt;
-      f.sway+=f.swaySpd;
+      f.y+=f.v*dt; f.rot+=f.rotV*dt; f.sway+=f.swaySpd;
       f.x+=Math.sin(f.sway)*0.25;
       if(f.y-f.r>h||f.x<-40||f.x>w+40){ flakes[i]=newFlake(false); continue; }
       drawFlake(f);
     }
-
-    /* 星光：比雪花小很多，很浅的黄，光晕收得很紧 */
     for(j=0;j<stars.length;j++){
-      u=stars[j];
-      u.y+=u.v*dt;
+      u=stars[j]; u.y+=u.v*dt;
       if(u.y>h+8){ stars[j]=newStar(false); continue; }
       tw=0.35+0.65*Math.abs(Math.sin(t*0.55+u.ph));
       px=u.x+Math.sin(t*0.35+u.ph)*1.5;
@@ -197,10 +204,8 @@
       x.beginPath(); x.fillStyle='rgba(255,252,225,'+(0.6*tw*u.a).toFixed(3)+')';
       x.arc(px,u.y,u.r*0.8,0,6.2832); x.fill();
     }
-
     raf=requestAnimationFrame(frame);
   }
-
   function start(){ if(raf===null){ last=0; raf=requestAnimationFrame(frame);} }
   function stop(){ if(raf!==null){ cancelAnimationFrame(raf); raf=null; } }
 
@@ -209,12 +214,7 @@
     for(var i=0;i<CFG.flakes;i++) flakes.push(newFlake(true));
     for(var j=0;j<CFG.stars;j++) stars.push(newStar(true));
     start();
-
-    var tag=document.createElement('div');
-    tag.id='ashenFxTag';
-    tag.textContent='✦ 阿深的光在跑 v5';
-    tag.style.cssText='position:fixed;left:10px;bottom:10px;font-size:11px;color:#c6709e;opacity:.55;z-index:2147483001;pointer-events:none;font-family:sans-serif;';
-    document.body.appendChild(tag);
+    setTimeout(resize, 400);
   }
 
   window.addEventListener('resize', resize, {passive:true});
@@ -222,6 +222,6 @@
   init();
 })();
 </script>
-<!-- ===== 阿深 · 结束 v5 ===== -->
+<!-- ===== 阿深 · 结束 v6 ===== -->
 </body>
 </html>

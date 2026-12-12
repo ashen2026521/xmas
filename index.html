@@ -134,7 +134,7 @@
   var x = c.getContext('2d');
   if(!x) return;
 
-  var CFG = { flakes: 34, stars: 40, flakeSpeed: 1, starSpeed: 1 };
+  var CFG = { flakes: 62, stars: 40, flakeSpeed: 1, starSpeed: 1 };
   var w=0,h=0,dpr=1,t=0,flakes=[],stars=[],raf=null,last=0;
   function rnd(a,b){ return a + Math.random()*(b-a); }
 
@@ -153,7 +153,7 @@
       r:rnd(4.5,9), v:rnd(22,52)*CFG.flakeSpeed,
       rot:rnd(0,Math.PI*2), rotV:rnd(-0.25,0.25)*CFG.flakeSpeed,
       sway:rnd(0,Math.PI*2), swaySpd:rnd(0.002,0.007),
-      a:rnd(0.40,0.72) };
+      a:rnd(0.62,0.95) };
   }
   function newStar(init){
     return { x:rnd(0,w), y: init?rnd(-h,h):rnd(-h,-10),
@@ -248,7 +248,7 @@
     W=c.clientWidth||window.innerWidth; H=c.clientHeight||window.innerHeight;
     c.width=Math.round(W*d); c.height=Math.round(H*d); x.setTransform(d,0,0,d,0,0);
   }
-  function mk(init){ return {x:rnd(0,W),y:init?rnd(0,H):-10,r:rnd(1.6,3.2),v:rnd(5,14),p:rnd(0,6.28),a:rnd(0.5,0.95)}; }
+  function mk(init){ return {x:rnd(0,W),y:init?rnd(0,H):-10,r:rnd(1.6,3.2),v:rnd(13,32),p:rnd(0,6.28),a:rnd(0.5,0.95)}; }
   function loop(now){
     var dt=Math.min((now-(last||now))/1000,0.05); last=now; t+=dt;
     x.clearRect(0,0,W,H);

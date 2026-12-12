@@ -101,58 +101,6 @@
   }
 })();
 </script>
-<!-- ===== 阿深 · 星光 + 雨点 v2 ===== -->
-<canvas id="ashenFx" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:2147483000;"></canvas>
-<script>
-(function(){
-  var c = document.getElementById('ashenFx');
-  if(!c) return;
-  var x = c.getContext('2d');
-  if(!x) return;
-
-  /* 想调就改这四个数：星星数 / 雨点数 / 星星快慢 / 雨点快慢 */
-  var CFG = { stars: 42, rain: 58, starSpeed: 1, rainSpeed: 1 };
-
-  var w=0,h=0,dpr=1,t=0,stars=[],drops=[],raf=null,last=0;
-  function rnd(a,b){ return a + Math.random()*(b-a); }
-
-  function resize(){
-    dpr = Math.min(window.devicePixelRatio||1,2);
-    w = window.innerWidth; h = window.innerHeight;
-    c.width = Math.round(w*dpr); c.height = Math.round(h*dpr);
-    x.setTransform(dpr,0,0,dpr,0,0);
-  }
-
-  function newStar(init){
-    return { x:rnd(0,w), y: init?rnd(-h,h):rnd(-h,-10), r:rnd(1.0,2.6),
-      v:rnd(8,26)*CFG.starSpeed, sway:rnd(0,Math.PI*2), swaySpd:rnd(0.004,0.012),
-      warm: Math.random()<0.6, ph:rnd(0,Math.PI*2) };
-  }
-
-  function newDrop(init){
-    return { x:rnd(-60,w+60), y: init?rnd(-h,h):rnd(-h*0.6,-20),
-      len:rnd(10,28), v:rnd(150,320)*CFG.rainSpeed, a:rnd(0.18,0.42), skew:rnd(0.10,0.24) };
-  }
-
-  function frame(now){
-    var dt = Math.min((now-(last||now))/1000, 0.05); last = now; t += dt;
-    x.clearRect(0,0,w,h);
-    var i,j,d,s,px,tw,col,g;
-
-    /* 雨点：玫粉色细线，淡但看得见 */
-    for(i=0;i<drops.length;i++){
-      d=drops[i]; d.y+=d.v*dt; d.x+=d.v*dt*d.skew*0.35;
-      if(d.y-d.len>h || d.x>w+80){ drops[i]=newDrop(false); continue; }
-      x.beginPath();
-      x.strokeStyle='rgba(198,112,158,'+d.a.toFixed(3)+')';
-      x.lineWidth=1.5;
-      x.moveTo(d.x,d.y);
-      x.lineTo(d.x-d.len*d.skew,d.y-d.len);
-      x.stroke();
-    }
-
-    /* 星光：金 + 玫粉，带光晕，一明一暗 */
-    for(j=0;j<stars.length;j++){
 <!-- ===== 阿深 · 雪花 + 小星光 v5 ===== -->
 <style>
   #ashenFx{
